@@ -97,8 +97,12 @@ The logical result contains:
 - `data_quality_summary`;
 - `reconciliation_checks`.
 
-The concrete Python result type will be immutable at the container level and will
-preserve explicit DataFrame schemas for tabular outputs.
+The concrete Python API exposes `calculate_kpis(...) -> KPIResult`. `KPIResult` is
+immutable at the container level and preserves explicit DataFrame schemas for its
+tabular outputs.
+
+`ExecutiveSummary` also contains `most_frequent_rejection_rules` as an immutable
+tuple of validation-rule identifiers.
 
 ## 5. Executive-summary rules
 
@@ -213,6 +217,14 @@ The executive result also identifies `most_frequent_rejection_rules`:
 
 A failed reconciliation raises a clear application error. The engine must not return
 a result that it knows to be internally inconsistent.
+
+The successful `reconciliation_checks` output contains exactly eight rows in
+`REC-001` through `REC-008` order:
+
+| Column | Definition |
+|---|---|
+| `reconciliation_rule` | reconciliation-rule identifier |
+| `passed` | boolean result; always `True` in a returned `KPIResult` |
 
 ## 10. Precision and presentation rules
 

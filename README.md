@@ -54,17 +54,17 @@ The active branch currently provides:
 - fixed-order KPI aggregation for `P1`, `P2`, `P3`, and `P4`;
 - stable schemas for empty and all-rejected inputs;
 - reconciliation enforcement for `REC-001` through `REC-008`;
+- fixed-schema data-quality aggregation for `VAL-001` through `VAL-012`;
+- deterministic identification of every most-frequent rejection rule;
+- immutable combined `KPIResult` contract for downstream reporting;
 - full-precision calculations without presentation rounding;
-- 131 passing automated tests.
+- 140 passing automated tests.
 
 Remaining v0.4.0 scope:
 
-1. data-quality aggregation for `VAL-001` through `VAL-012`;
-2. most-frequent rejection-rule calculation;
-3. immutable combined KPI result contract;
-4. final KPI Engine integration and refactoring;
-5. Excel Reporting Engine;
-6. release verification and publication.
+1. Excel Reporting Engine;
+2. end-to-end report verification;
+3. release verification and publication.
 
 The approved rules are defined in the
 [KPI Engine Specification](docs/KPI_SPECIFICATION.md).
@@ -109,7 +109,7 @@ contribute to business KPIs.
 | `ticket_validator.py` | Apply `VAL-001`–`VAL-012` and split valid/rejected records | Stable |
 | `ticket_cleaner.py` | Normalize validated datetime and numeric fields | Stable |
 | `ticket_business_rules.py` | Apply lifecycle, elapsed-time, and SLA rules | Stable |
-| `kpi_engine.py` | Calculate executive, team, priority, and reconciliation outputs | In development |
+| `kpi_engine.py` | Calculate executive, team, priority, quality, and reconciliation outputs | Implemented |
 | Reporting Engine | Create the structured output workbook | Planned |
 
 Business logic remains independent from Excel formatting, Flask, and future AI
@@ -126,7 +126,10 @@ The current KPI Engine calculates:
 - open backlog already outside SLA;
 - completed-ticket SLA performance;
 - average completed-ticket resolution hours;
-- the same operational profile by team and priority.
+- the same operational profile by team and priority;
+- affected-record counts and input rates for every validation rule;
+- the most-frequent rejection rule or tied rules;
+- explicit successful reconciliation results for `REC-001`–`REC-008`.
 
 Current acceptance baseline:
 

@@ -5,14 +5,19 @@ import pandas as pd
 import pytest
 
 from src.excel_reporting.kpi_engine import (
+    DATA_QUALITY_COLUMNS,
     PRIORITY_KPI_COLUMNS,
+    RECONCILIATION_CHECK_COLUMNS,
     TEAM_KPI_COLUMNS,
     ExecutiveCounts,
     ExecutiveSummary,
     KPIInputError,
+    KPIResult,
     KPIReconciliationError,
+    calculate_data_quality_summary,
     calculate_executive_counts,
     calculate_executive_summary,
+    calculate_kpis,
     calculate_kpi_by_priority,
     calculate_kpi_by_team,
     validate_executive_reconciliations,
@@ -872,3 +877,234 @@ def test_kpi_by_priority_matches_approved_synthetic_baseline() -> None:
         74 / 3,
         74.0,
     ])
+
+
+def test_calculate_data_quality_summary_counts_affected_records() -> None:
+    valid_records = _valid_records()
+    rejected_records = pd.DataFrame({
+        "validation_errors": [
+            ["VAL-002", "VAL-002", "VAL-003"],
+            ["VAL-003"],
+        ]
+    })
+    original_valid = valid_records.copy(deep=True)
+    original_rejected = rejected_records.copy(deep=True)
+
+    result = calculate_data_quality_summary(
+        valid_records,
+        rejected_records,
+    )
+
+    assert result.columns.tolist() == list(DATA_QUALITY_COLUMNS)
+    assert result["validation_rule"].tolist() == [
+        f"VAL-{rule_number:03d}" for rule_number in range(1, 13)
+    ]
+    counts_by_rule = result.set_index("validation_rule")[
+        "affected_record_count"
+    ]
+    rates_by_rule = result.set_index("validation_rule")[
+        "affected_input_rate"
+    ]
+    assert counts_by_rule["VAL-002"] == 1
+    assert counts_by_rule["VAL-003"] == 2
+    assert counts_by_rule.drop(["VAL-002", "VAL-003"]).eq(0).all()
+    assert rates_by_rule["VAL-002"] == 25.0
+    assert rates_by_rule["VAL-003"] == 50.0
+    pd.testing.assert_frame_equal(valid_records, original_valid)
+    pd.testing.assert_frame_equal(rejected_records, original_rejected)
+
+
+@pytest.mark.parametrize("input_case", ["empty", "no_rejections"])
+def test_data_quality_summary_returns_stable_zero_schema(
+    input_case: str,
+) -> None:
+    valid_records = (
+        _valid_records().iloc[:0]
+        if input_case == "empty"
+        else _valid_records()
+    )
+
+    result = calculate_data_quality_summary(
+        valid_records,
+        _rejected_records().iloc[:0],
+    )
+
+    assert result.shape == (12, 3)
+    assert result.columns.tolist() == list(DATA_QUALITY_COLUMNS)
+    assert result.dtypes.astype(str).to_dict() == {
+        "validation_rule": "object",
+        "affected_record_count": "int64",
+        "affected_input_rate": "float64",
+    }
+    assert result["affected_record_count"].eq(0).all()
+    assert result["affected_input_rate"].eq(0.0).all()
+
+
+def test_executive_summary_identifies_all_most_frequent_rules() -> None:
+    rejected_records = pd.DataFrame({
+        "validation_errors": [
+            ["VAL-007", "VAL-002"],
+            ["VAL-002"],
+            ["VAL-007"],
+            ["VAL-003"],
+        ]
+    })
+
+    result = calculate_executive_summary(
+        _valid_records(),
+        rejected_records,
+    )
+
+    assert result.most_frequent_rejection_rules == (
+        "VAL-002",
+        "VAL-007",
+    )
+
+
+def test_executive_summary_has_no_frequent_rule_without_rejections() -> None:
+    result = calculate_executive_summary(
+        _valid_records(),
+        _rejected_records().iloc[:0],
+    )
+
+    assert result.most_frequent_rejection_rules == ()
+
+
+def test_calculate_kpis_returns_complete_immutable_contract() -> None:
+    valid_records = _mixed_valid_records()
+    rejected_records = _rejected_records()
+    original_valid = valid_records.copy(deep=True)
+    original_rejected = rejected_records.copy(deep=True)
+
+    result = calculate_kpis(valid_records, rejected_records)
+    repeated = calculate_kpis(valid_records, rejected_records)
+
+    assert isinstance(result, KPIResult)
+    assert result.executive_summary.valid_ticket_count == 4
+    assert result.executive_summary.most_frequent_rejection_rules == (
+        "VAL-001",
+        "VAL-003",
+        "VAL-005",
+    )
+    assert result.kpi_by_team.columns.tolist() == list(TEAM_KPI_COLUMNS)
+    assert result.kpi_by_priority.columns.tolist() == list(
+        PRIORITY_KPI_COLUMNS
+    )
+    assert result.data_quality_summary.columns.tolist() == list(
+        DATA_QUALITY_COLUMNS
+    )
+    assert result.reconciliation_checks.columns.tolist() == list(
+        RECONCILIATION_CHECK_COLUMNS
+    )
+    assert result.reconciliation_checks.to_dict(orient="records") == [
+        {"reconciliation_rule": f"REC-{rule_number:03d}", "passed": True}
+        for rule_number in range(1, 9)
+    ]
+    pd.testing.assert_frame_equal(result.kpi_by_team, repeated.kpi_by_team)
+    pd.testing.assert_frame_equal(
+        result.kpi_by_priority,
+        repeated.kpi_by_priority,
+    )
+    pd.testing.assert_frame_equal(
+        result.data_quality_summary,
+        repeated.data_quality_summary,
+    )
+    pd.testing.assert_frame_equal(
+        result.reconciliation_checks,
+        repeated.reconciliation_checks,
+    )
+    pd.testing.assert_frame_equal(valid_records, original_valid)
+    pd.testing.assert_frame_equal(rejected_records, original_rejected)
+
+    with pytest.raises(FrozenInstanceError):
+        result.executive_summary = result.executive_summary  # type: ignore[misc]
+
+
+@pytest.mark.parametrize("input_case", ["empty", "all_rejected"])
+def test_calculate_kpis_handles_no_valid_records(input_case: str) -> None:
+    rejected_records = (
+        _rejected_records().iloc[:0]
+        if input_case == "empty"
+        else _rejected_records()
+    )
+
+    result = calculate_kpis(
+        _valid_records().iloc[:0],
+        rejected_records,
+    )
+
+    assert result.executive_summary.valid_ticket_count == 0
+    assert result.executive_summary.backlog_count == 0
+    assert result.executive_summary.completed_count == 0
+    assert result.kpi_by_team.empty
+    assert result.kpi_by_priority["priority"].tolist() == [
+        "P1",
+        "P2",
+        "P3",
+        "P4",
+    ]
+    assert result.data_quality_summary.shape == (12, 3)
+    assert result.reconciliation_checks["passed"].all()
+
+    if input_case == "empty":
+        assert result.executive_summary.total_input_records == 0
+        assert result.executive_summary.rejected_record_rate == 0.0
+        assert result.executive_summary.most_frequent_rejection_rules == ()
+    else:
+        assert result.executive_summary.total_input_records == 2
+        assert result.executive_summary.rejected_record_rate == 100.0
+        assert result.executive_summary.most_frequent_rejection_rules == (
+            "VAL-001",
+            "VAL-003",
+            "VAL-005",
+        )
+
+
+def test_calculate_kpis_matches_complete_synthetic_baseline() -> None:
+    dataset_path = (
+        Path(__file__).resolve().parents[1]
+        / "examples/input/synthetic_it_ticket_dataset.xlsx"
+    )
+    report_datetime = pd.Timestamp("2026-07-01 12:00")
+    source = load_excel_tickets(dataset_path)
+    validation = validate_tickets(source, report_datetime)
+    cleaned = clean_tickets(validation.valid_records)
+    enriched = classify_ticket_sla(calculate_ticket_elapsed_hours(
+        classify_ticket_lifecycle(cleaned),
+        report_datetime,
+    ))
+
+    result = calculate_kpis(enriched, validation.rejected_records)
+
+    assert result.executive_summary.total_input_records == 30
+    assert result.executive_summary.valid_ticket_count == 20
+    assert result.executive_summary.rejected_record_count == 10
+    assert result.executive_summary.backlog_count == 10
+    assert result.executive_summary.completed_count == 10
+    assert result.executive_summary.sla_met_count == 10
+    assert result.executive_summary.sla_breached_count == 10
+    assert result.executive_summary.current_sla_met_rate == 50.0
+    assert result.executive_summary.completed_sla_compliance_rate == 50.0
+    assert result.executive_summary.average_resolution_hours == 25.4
+    assert result.executive_summary.most_frequent_rejection_rules == (
+        "VAL-002",
+        "VAL-007",
+    )
+    quality_counts = result.data_quality_summary.set_index(
+        "validation_rule"
+    )["affected_record_count"].to_dict()
+    assert quality_counts == {
+        "VAL-001": 1,
+        "VAL-002": 2,
+        "VAL-003": 1,
+        "VAL-004": 1,
+        "VAL-005": 1,
+        "VAL-006": 1,
+        "VAL-007": 2,
+        "VAL-008": 1,
+        "VAL-009": 0,
+        "VAL-010": 1,
+        "VAL-011": 1,
+        "VAL-012": 1,
+    }
+    assert result.reconciliation_checks["passed"].all()

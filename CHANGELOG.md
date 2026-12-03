@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Fixed-order KPI aggregation for `P1` through `P4`
 - Stable team and priority schemas for empty and all-rejected inputs
 - Reconciliation enforcement for `REC-001` through `REC-008`
+- Fixed-schema data-quality aggregation for `VAL-001` through `VAL-012`
+- Multi-error rejection counting without double-counting a rule within one record
+- Deterministic most-frequent rejection-rule calculation, including ties
+- Immutable combined `KPIResult` contract with explicit reconciliation output
 - Package metadata test for the active development version
 
 ### Changed
@@ -32,7 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Source DataFrames remain unchanged throughout KPI calculations
 - Calculations remain deterministic and independent from source indexes
 - Percentage and average calculations preserve full numeric precision
-- Automated suite expanded from 83 to 131 passing tests
+- Automated suite expanded from 83 to 140 passing tests
 
 ## [0.3.0] - 2026-11-12
 

@@ -48,6 +48,18 @@ PRIORITY_KPI_COLUMNS = (
     "priority",
     *TEAM_KPI_COLUMNS[1:],
 )
+DATA_QUALITY_COLUMNS = (
+    "validation_rule",
+    "affected_record_count",
+    "affected_input_rate",
+)
+RECONCILIATION_CHECK_COLUMNS = (
+    "reconciliation_rule",
+    "passed",
+)
+SUPPORTED_RECONCILIATION_RULES = tuple(
+    f"REC-{rule_number:03d}" for rule_number in range(1, 9)
+)
 
 
 class KPIInputError(ValueError):
@@ -82,6 +94,18 @@ class ExecutiveSummary(ExecutiveCounts):
     current_sla_met_rate: float
     completed_sla_compliance_rate: float
     average_resolution_hours: float | None
+    most_frequent_rejection_rules: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class KPIResult:
+    """Contiene l'output completo e combinato del KPI Engine."""
+
+    executive_summary: ExecutiveSummary
+    kpi_by_team: pd.DataFrame
+    kpi_by_priority: pd.DataFrame
+    data_quality_summary: pd.DataFrame
+    reconciliation_checks: pd.DataFrame
 
 
 def _raise_for_invalid_frame_type(
@@ -314,6 +338,44 @@ def _calculate_percentage(
     return numerator / denominator * 100
 
 
+def _calculate_rejection_rule_counts(
+    rejected_records: pd.DataFrame,
+) -> pd.Series:
+    """Conta i record interessati da ogni regola, una volta per record."""
+
+    if rejected_records.empty:
+        return pd.Series(
+            0,
+            index=SUPPORTED_VALIDATION_RULES,
+            dtype="int64",
+        )
+
+    unique_rules_per_record = rejected_records[
+        VALIDATION_ERRORS_COLUMN
+    ].map(lambda rules: tuple(dict.fromkeys(rules)))
+    return (
+        unique_rules_per_record.explode()
+        .value_counts(sort=False)
+        .reindex(SUPPORTED_VALIDATION_RULES, fill_value=0)
+        .astype("int64")
+    )
+
+
+def _most_frequent_rejection_rules(
+    rejected_records: pd.DataFrame,
+) -> tuple[str, ...]:
+    if rejected_records.empty:
+        return ()
+
+    rule_counts = _calculate_rejection_rule_counts(rejected_records)
+    highest_count = int(rule_counts.max())
+    return tuple(
+        rule
+        for rule, count in rule_counts.items()
+        if count == highest_count
+    )
+
+
 def calculate_executive_summary(
     valid_records: pd.DataFrame,
     rejected_records: pd.DataFrame,
@@ -349,6 +411,9 @@ def calculate_executive_summary(
             counts.completed_count,
         ),
         average_resolution_hours=average_resolution_hours,
+        most_frequent_rejection_rules=_most_frequent_rejection_rules(
+            rejected_records
+        ),
     )
 
 
@@ -605,3 +670,130 @@ def calculate_kpi_by_priority(
     validate_priority_reconciliations(counts, result)
 
     return result
+
+
+def calculate_data_quality_summary(
+    valid_records: pd.DataFrame,
+    rejected_records: pd.DataFrame,
+) -> pd.DataFrame:
+    """Aggrega le non conformita per regola di validazione."""
+
+    validate_kpi_inputs(valid_records, rejected_records)
+    total_input_records = len(valid_records) + len(rejected_records)
+    rule_counts = _calculate_rejection_rule_counts(rejected_records)
+    if total_input_records == 0:
+        affected_input_rate = pd.Series(
+            0.0,
+            index=SUPPORTED_VALIDATION_RULES,
+            dtype="float64",
+        )
+    else:
+        affected_input_rate = (
+            rule_counts.div(total_input_records).mul(100).astype("float64")
+        )
+
+    return pd.DataFrame({
+        "validation_rule": pd.Series(
+            SUPPORTED_VALIDATION_RULES,
+            dtype="object",
+        ),
+        "affected_record_count": pd.Series(
+            rule_counts.to_numpy(),
+            dtype="int64",
+        ),
+        "affected_input_rate": pd.Series(
+            affected_input_rate.to_numpy(),
+            dtype="float64",
+        ),
+    }).loc[:, DATA_QUALITY_COLUMNS]
+
+
+def _build_reconciliation_checks(
+    counts: ExecutiveCounts,
+    kpi_by_team: pd.DataFrame,
+    kpi_by_priority: pd.DataFrame,
+) -> pd.DataFrame:
+    reconciliation_results = {
+        "REC-001": counts.total_input_records == (
+            counts.valid_ticket_count + counts.rejected_record_count
+        ),
+        "REC-002": counts.valid_ticket_count == (
+            counts.backlog_count + counts.completed_count
+        ),
+        "REC-003": counts.valid_ticket_count == (
+            counts.sla_met_count + counts.sla_breached_count
+        ),
+        "REC-004": counts.backlog_count
+        == int(kpi_by_team["backlog_count"].sum()),
+        "REC-005": counts.backlog_count
+        == int(kpi_by_priority["backlog_count"].sum()),
+        "REC-006": counts.completed_count
+        == int(kpi_by_team["completed_count"].sum()),
+        "REC-007": counts.completed_count
+        == int(kpi_by_priority["completed_count"].sum()),
+        "REC-008": counts.completed_count == (
+            counts.completed_sla_met_count
+            + counts.completed_sla_breached_count
+        ),
+    }
+    failed_rules = [
+        rule
+        for rule, passed in reconciliation_results.items()
+        if not passed
+    ]
+    if failed_rules:
+        formatted_rules = ", ".join(failed_rules)
+        raise KPIReconciliationError(
+            f"KPI reconciliation failed: {formatted_rules}"
+        )
+
+    return pd.DataFrame({
+        "reconciliation_rule": pd.Series(
+            SUPPORTED_RECONCILIATION_RULES,
+            dtype="object",
+        ),
+        "passed": pd.Series(
+            [
+                reconciliation_results[rule]
+                for rule in SUPPORTED_RECONCILIATION_RULES
+            ],
+            dtype="bool",
+        ),
+    }).loc[:, RECONCILIATION_CHECK_COLUMNS]
+
+
+def calculate_kpis(
+    valid_records: pd.DataFrame,
+    rejected_records: pd.DataFrame,
+) -> KPIResult:
+    """Calcola il risultato completo, deterministico e riconciliato."""
+
+    executive_summary = calculate_executive_summary(
+        valid_records,
+        rejected_records,
+    )
+    kpi_by_team = calculate_kpi_by_team(
+        valid_records,
+        rejected_records,
+    )
+    kpi_by_priority = calculate_kpi_by_priority(
+        valid_records,
+        rejected_records,
+    )
+    data_quality_summary = calculate_data_quality_summary(
+        valid_records,
+        rejected_records,
+    )
+    reconciliation_checks = _build_reconciliation_checks(
+        executive_summary,
+        kpi_by_team,
+        kpi_by_priority,
+    )
+
+    return KPIResult(
+        executive_summary=executive_summary,
+        kpi_by_team=kpi_by_team,
+        kpi_by_priority=kpi_by_priority,
+        data_quality_summary=data_quality_summary,
+        reconciliation_checks=reconciliation_checks,
+    )

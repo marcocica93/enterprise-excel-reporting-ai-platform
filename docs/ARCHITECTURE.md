@@ -136,7 +136,8 @@ The interface must not contain data transformations or KPI formulas.
 Current implementation status:
 
 - steps 3–8 are implemented as independently testable Python components;
-- step 8 currently includes executive, team, priority, and reconciliation outputs;
+- step 8 includes executive, team, priority, data-quality, and reconciliation
+  outputs exposed through the combined `KPIResult` contract;
 - steps 1–2 and 9–11 remain part of the planned orchestration and Reporting Engine
   increments.
 
