@@ -6,18 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### In development
+### Added
 
-- v0.4.0 — KPI and Reporting Engine
-- Approved KPI Engine specification with executive, team, priority, data-quality, and reconciliation contracts
-- Explicit separation between current SLA health and completed-ticket SLA compliance
-- Deterministic ordering, precision, empty-input, and zero-denominator rules
-- KPI input-contract validation with fail-fast pipeline errors and source-data preservation
-- Immutable executive counts with `REC-001`, `REC-002`, `REC-003`, and `REC-008` reconciliation enforcement
-- Measured synthetic baseline of 5 completed tickets within SLA and 5 breached
-- Executive rates and completed-ticket average resolution time with approved zero-denominator behavior and full precision
-- Deterministic KPI aggregation by team with stable empty schema and `REC-004`/`REC-006` reconciliation enforcement
-- Fixed-order KPI aggregation for `P1` through `P4` with zero-filled missing priorities and `REC-005`/`REC-007` reconciliation enforcement
+- v0.4.0 KPI input-contract validation with fail-fast pipeline errors
+- Immutable executive counts and summary indicators
+- Separate current SLA health and completed-ticket compliance metrics
+- Completed-ticket average resolution time with full precision
+- Deterministic KPI aggregation by assigned team
+- Fixed-order KPI aggregation for `P1` through `P4`
+- Stable team and priority schemas for empty and all-rejected inputs
+- Reconciliation enforcement for `REC-001` through `REC-008`
+- Package metadata test for the active development version
+
+### Changed
+
+- Package development version advanced to `0.4.0.dev0`
+- README reorganized around current status, implemented modules, repository
+  structure, setup instructions, documentation, and remaining v0.4.0 scope
+- Architecture documentation aligned with the actual `src/excel_reporting`
+  package and incremental layer-introduction strategy
+- Completed-ticket SLA compliance baseline recorded at 50.0%
+
+### Quality
+
+- Source DataFrames remain unchanged throughout KPI calculations
+- Calculations remain deterministic and independent from source indexes
+- Percentage and average calculations preserve full numeric precision
+- Automated suite expanded from 83 to 131 passing tests
 
 ## [0.3.0] - 2026-11-12
 

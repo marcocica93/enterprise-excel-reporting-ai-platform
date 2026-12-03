@@ -8,6 +8,11 @@ The objective is to keep ticket validation, SLA rules, and KPI calculations inde
 
 This is intentionally smaller than a full enterprise distributed architecture. The project uses the boundaries that add concrete value to maintainability, testing, and future evolution.
 
+The architecture is introduced incrementally. The current implementation uses a
+single `src/excel_reporting` package with responsibility-focused modules. Separate
+application, port, infrastructure, and interface packages will be introduced only
+when orchestration and additional adapters create a concrete dependency boundary.
+
 ## 2. Architectural principles
 
 - Business rules are the center of the application.
@@ -128,6 +133,13 @@ The interface must not contain data transformations or KPI formulas.
 10. The report-writer port creates the output workbook.
 11. The application returns a structured processing result.
 
+Current implementation status:
+
+- steps 3–8 are implemented as independently testable Python components;
+- step 8 currently includes executive, team, priority, and reconciliation outputs;
+- steps 1–2 and 9–11 remain part of the planned orchestration and Reporting Engine
+  increments.
+
 ## 6. Error-handling boundaries
 
 ### Fatal processing errors
@@ -156,49 +168,60 @@ These do not stop the pipeline:
 
 These records are quarantined in `Rejected_Records` and excluded from business KPIs.
 
-## 7. Proposed repository structure
+## 7. Current repository structure
 
 ```text
 enterprise-excel-reporting-ai-platform/
-├── src/
-│   └── ticket_reporting/
-│       ├── domain/
-│       │   ├── policies.py
-│       │   ├── validation.py
-│       │   ├── ticket_rules.py
-│       │   └── kpis.py
-│       ├── application/
-│       │   ├── process_report.py
-│       │   └── results.py
-│       ├── ports/
-│       │   ├── workbook_reader.py
-│       │   └── report_writer.py
-│       ├── infrastructure/
-│       │   ├── excel_reader.py
-│       │   ├── excel_writer.py
-│       │   └── logging_config.py
-│       └── interfaces/
-│           └── cli.py
+├── src/excel_reporting/
+│   ├── __init__.py
+│   ├── excel_loader.py
+│   ├── ticket_validator.py
+│   ├── ticket_cleaner.py
+│   ├── ticket_business_rules.py
+│   └── kpi_engine.py
 ├── tests/
-│   ├── unit/
-│   │   ├── domain/
-│   │   └── application/
-│   ├── integration/
-│   └── fixtures/
-├── examples/
+│   ├── test_excel_loader.py
+│   ├── test_ticket_validator.py
+│   ├── test_ticket_cleaner.py
+│   ├── test_ticket_business_rules.py
+│   ├── test_kpi_engine.py
+│   └── test_package_metadata.py
+├── docs/adr/
+├── config/
+├── data/
 │   ├── input/
 │   └── output/
-├── docs/
-│   └── adr/
-├── pyproject.toml
+├── examples/input/
+├── reports/
+├── AGENTS.md
+├── CHANGELOG.md
 ├── README.md
 ├── LICENSE
+├── requirements.txt
 └── .gitignore
 ```
 
-Empty modules and folders will not be created until required by an implementation increment.
+The current flat package is deliberate: each module owns one processing
+responsibility, while all business logic remains testable with in-memory DataFrames.
+The source package will be split into explicit domain, application, port,
+infrastructure, and interface packages when those layers contain implemented
+behavior rather than placeholders.
+
+The versioned workbook in `examples/input` is the canonical acceptance fixture.
+`data/input` is the operational workspace, while `data/output` and `reports` are
+reserved for generated artifacts.
 
 ## 8. Dependency rules
+
+Current module dependency direction:
+
+- `excel_loader` owns workbook input concerns;
+- `ticket_validator` owns controlled values and record validation;
+- `ticket_cleaner` owns technical normalization of validated records;
+- `ticket_business_rules` consumes validated and cleaned records;
+- `kpi_engine` consumes enriched records and never reads or writes Excel files.
+
+The future package split must preserve the following target rules:
 
 - `domain` does not import from application, ports, infrastructure, or interfaces.
 - `application` may import domain and ports.
