@@ -85,7 +85,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the detailed release history.
 
 **v0.4.0 — KPI and Reporting Engine (in progress)**
 
-Development is active on [`feature/kpi-reporting-engine`](https://github.com/marcocica93/enterprise-excel-reporting-ai-platform/tree/feature/kpi-reporting-engine). The approved [`KPI Engine Specification`](docs/KPI_SPECIFICATION.md) defines executive, team, priority, data-quality, and reconciliation outputs. Production implementation has not started.
+Development is active on [`feature/kpi-reporting-engine`](https://github.com/marcocica93/enterprise-excel-reporting-ai-platform/tree/feature/kpi-reporting-engine). The approved [`KPI Engine Specification`](docs/KPI_SPECIFICATION.md) defines executive, team, priority, data-quality, and reconciliation outputs. Current implementation validates the complete KPI input contract, calculates the immutable executive summary and deterministic team and priority KPIs, and fails fast on input or reconciliation inconsistencies.
 
 ### SLA classification contract
 

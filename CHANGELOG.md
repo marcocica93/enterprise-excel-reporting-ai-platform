@@ -12,6 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Approved KPI Engine specification with executive, team, priority, data-quality, and reconciliation contracts
 - Explicit separation between current SLA health and completed-ticket SLA compliance
 - Deterministic ordering, precision, empty-input, and zero-denominator rules
+- KPI input-contract validation with fail-fast pipeline errors and source-data preservation
+- Immutable executive counts with `REC-001`, `REC-002`, `REC-003`, and `REC-008` reconciliation enforcement
+- Measured synthetic baseline of 5 completed tickets within SLA and 5 breached
+- Executive rates and completed-ticket average resolution time with approved zero-denominator behavior and full precision
+- Deterministic KPI aggregation by team with stable empty schema and `REC-004`/`REC-006` reconciliation enforcement
+- Fixed-order KPI aggregation for `P1` through `P4` with zero-filled missing priorities and `REC-005`/`REC-007` reconciliation enforcement
 
 ## [0.3.0] - 2026-11-12
 

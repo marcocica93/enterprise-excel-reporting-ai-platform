@@ -274,9 +274,9 @@ The KPI Engine is accepted when:
 13. calculations are deterministic;
 14. focused and full automated test suites pass.
 
-The completed-ticket SLA compliance baseline will be measured from the approved
-synthetic dataset during the first integration test and then recorded here. It must
-not be guessed.
+The completed-ticket SLA compliance baseline is `50.0%`: 5 of the 10 completed
+tickets are within SLA. This value was measured from the approved synthetic dataset
+during the first KPI Engine integration test.
 
 ## 14. Planned implementation sequence
 
